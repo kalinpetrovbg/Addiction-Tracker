@@ -673,116 +673,160 @@ class _TrackerHomeState extends State<TrackerHome> {
   Widget _habitCard(Habit habit) {
     final elapsed = habit.elapsed(now);
     final goal = milestones.where((day) => day > elapsed.inDays).firstOrNull;
+    final accent = categoryAccent(habit.category);
+    final textAccent = Color.lerp(accent, ink, 0.18)!;
     return Card(
       margin: EdgeInsets.zero,
       color: Colors.white,
       elevation: 0,
+      clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: Color(0xffe5ebe4)),
+        side: BorderSide(color: accent.withValues(alpha: 0.25)),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                CircleAvatar(
-                  backgroundColor: const Color(0xffe7f1e9),
-                  foregroundColor: green,
-                  child: Icon(categoryIcon(habit.category)),
-                ),
-                const SizedBox(width: 12),
-                Expanded(child: _habitHeading(habit, fontSize: 19)),
-                PopupMenuButton<String>(
-                  enabled: !busy,
-                  onSelected: (value) =>
-                      value == 'reset' ? resetHabit(habit) : deleteHabit(habit),
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(
-                      value: 'reset',
-                      child: Text('Restart counter'),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color.alphaBlend(
+                      accent.withValues(alpha: 0.045),
+                      Colors.white,
                     ),
-                    PopupMenuItem(value: 'delete', child: Text('Delete habit')),
+                    Color.alphaBlend(
+                      accent.withValues(alpha: 0.18),
+                      Colors.white,
+                    ),
                   ],
                 ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: '${elapsed.inDays}',
-                    style: const TextStyle(
-                      fontSize: 54,
-                      fontWeight: FontWeight.w800,
-                      height: 1,
-                      color: ink,
-                    ),
-                  ),
-                  TextSpan(
-                    text: elapsed.inDays == 1 ? ' day' : ' days',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      color: Color(0xff687970),
-                    ),
-                  ),
-                ],
               ),
             ),
-            const SizedBox(height: 10),
-            Text(
-              '${elapsed.inHours % 24}h  ${elapsed.inMinutes % 60}m  ${elapsed.inSeconds % 60}s',
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: green,
+          ),
+          Positioned(
+            top: 45,
+            right: 12,
+            child: ExcludeSemantics(
+              child: IgnorePointer(
+                child: Icon(
+                  categoryIcon(habit.category),
+                  size: 166,
+                  color: accent.withValues(alpha: 0.19),
+                ),
               ),
             ),
-            const SizedBox(height: 22),
-            Text(
-              goal == null
-                  ? 'All milestones reached'
-                  : 'Next milestone · $goal ${goal == 1 ? 'day' : 'days'}',
-              style: const TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 8),
-            LinearProgressIndicator(
-              minHeight: 8,
-              borderRadius: BorderRadius.circular(8),
-              value: goal == null
-                  ? 1
-                  : (elapsed.inSeconds / (goal * Duration.secondsPerDay))
-                        .clamp(0, 1)
-                        .toDouble(),
-              backgroundColor: const Color(0xffe7f1e9),
-              color: green,
-            ),
-            const SizedBox(height: 16),
-            Row(
+          ),
+          Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.savings_outlined, size: 19, color: green),
-                const SizedBox(width: 8),
-                Text(
-                  '€${habit.saved(now).toStringAsFixed(2)} estimated saved',
-                  style: const TextStyle(
-                    color: green,
-                    fontWeight: FontWeight.w600,
+                Row(
+                  children: [
+                    CircleAvatar(
+                      backgroundColor: accent.withValues(alpha: 0.16),
+                      foregroundColor: textAccent,
+                      child: Icon(categoryIcon(habit.category)),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(child: _habitHeading(habit, fontSize: 19)),
+                    PopupMenuButton<String>(
+                      enabled: !busy,
+                      onSelected: (value) => value == 'reset'
+                          ? resetHabit(habit)
+                          : deleteHabit(habit),
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(
+                          value: 'reset',
+                          child: Text('Restart counter'),
+                        ),
+                        PopupMenuItem(
+                          value: 'delete',
+                          child: Text('Delete habit'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '${elapsed.inDays}',
+                        style: TextStyle(
+                          fontSize: 54,
+                          fontWeight: FontWeight.w800,
+                          height: 1,
+                          color: textAccent,
+                        ),
+                      ),
+                      TextSpan(
+                        text: elapsed.inDays == 1 ? ' day' : ' days',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          color: Color(0xff687970),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
+                const SizedBox(height: 10),
+                Text(
+                  '${elapsed.inHours % 24}h  ${elapsed.inMinutes % 60}m  ${elapsed.inSeconds % 60}s',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: textAccent,
+                  ),
+                ),
+                const SizedBox(height: 22),
+                Text(
+                  goal == null
+                      ? 'All milestones reached'
+                      : 'Next milestone · $goal ${goal == 1 ? 'day' : 'days'}',
+                  style: const TextStyle(fontSize: 13),
+                ),
+                const SizedBox(height: 8),
+                LinearProgressIndicator(
+                  minHeight: 8,
+                  borderRadius: BorderRadius.circular(8),
+                  value: goal == null
+                      ? 1
+                      : (elapsed.inSeconds / (goal * Duration.secondsPerDay))
+                            .clamp(0, 1)
+                            .toDouble(),
+                  backgroundColor: accent.withValues(alpha: 0.14),
+                  color: accent,
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Icon(Icons.savings_outlined, size: 19, color: textAccent),
+                    const SizedBox(width: 8),
+                    Text(
+                      '€${habit.saved(now).toStringAsFixed(2)} estimated saved',
+                      style: TextStyle(
+                        color: textAccent,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+                if (habit.motivation.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    habit.motivation,
+                    style: const TextStyle(color: Color(0xff687970)),
+                  ),
+                ],
               ],
             ),
-            if (habit.motivation.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Text(
-                habit.motivation,
-                style: const TextStyle(color: Color(0xff687970)),
-              ),
-            ],
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
