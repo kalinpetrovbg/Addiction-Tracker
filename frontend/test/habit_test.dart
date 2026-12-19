@@ -1,9 +1,41 @@
 import 'package:addiction_tracker/habit_store.dart';
 import 'package:addiction_tracker/main.dart'
-    show habitAdditionalText, habitTitle;
+    show
+        HabitForm,
+        categoryAccent,
+        categoryIcon,
+        habitAdditionalText,
+        habitTitle;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
+  testWidgets('Adding a habit updates its header when the category changes', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: HabitForm(initialCategory: 'Alcohol')),
+      ),
+    );
+    expect(find.text('Track Alcohol'), findsOneWidget);
+    expect(
+      tester.widget<Icon>(find.byIcon(categoryIcon('Alcohol'))).color,
+      categoryAccent('Alcohol'),
+    );
+
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gaming').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Track Gaming'), findsOneWidget);
+    expect(
+      tester.widget<Icon>(find.byIcon(categoryIcon('Gaming'))).color,
+      categoryAccent('Gaming'),
+    );
+  });
+
   test('Existing predefined habit names appear as optional descriptions', () {
     Habit habit(String category, String name) => Habit(
       id: 1,

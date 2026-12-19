@@ -40,7 +40,8 @@ String habitAdditionalText(Habit habit) {
 
 IconData categoryIcon(String category) => switch (category) {
   'Alcohol' => Icons.local_bar_outlined,
-  'Smoking' || 'Vaping' => Icons.smoke_free_outlined,
+  'Smoking' => Icons.smoke_free_outlined,
+  'Vaping' => Icons.air_outlined,
   'Gambling' => Icons.casino_outlined,
   'Sugar' => Icons.icecream_outlined,
   'Caffeine' => Icons.coffee_outlined,
@@ -51,6 +52,21 @@ IconData categoryIcon(String category) => switch (category) {
   'Compulsive Shopping' => Icons.shopping_bag_outlined,
   'Custom' => Icons.add,
   _ => Icons.self_improvement_outlined,
+};
+
+Color categoryAccent(String category) => switch (category) {
+  'Alcohol' => const Color(0xffb76b17),
+  'Smoking' => const Color(0xff64748b),
+  'Vaping' => const Color(0xff8653b7),
+  'Gambling' => const Color(0xff197a60),
+  'Sugar' => const Color(0xffb93c77),
+  'Caffeine' => const Color(0xff99613e),
+  'Social media' => const Color(0xff2e75b6),
+  'Gaming' => const Color(0xff5558b8),
+  'Fast food' => const Color(0xffcf5d2f),
+  'Pornography' => const Color(0xffae455a),
+  'Compulsive Shopping' => const Color(0xff14818c),
+  _ => green,
 };
 
 const milestones = [1, 7, 30, 90, 100, 180, 365, 1000];
@@ -937,7 +953,34 @@ class _HabitFormState extends State<HabitForm> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Add a habit'),
+    iconPadding: const EdgeInsets.fromLTRB(24, 22, 24, 10),
+    icon: Center(
+      child: Container(
+        width: 64,
+        height: 64,
+        decoration: BoxDecoration(
+          color: categoryAccent(category).withValues(alpha: 0.13),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Icon(
+          categoryIcon(category),
+          size: 34,
+          color: categoryAccent(category),
+        ),
+      ),
+    ),
+    titlePadding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+    title: Text(
+      category == 'Custom'
+          ? 'Add a custom habit'
+          : 'Track ${categoryLabel(category)}',
+      textAlign: TextAlign.center,
+      style: const TextStyle(
+        fontSize: 24,
+        fontWeight: FontWeight.w700,
+        color: ink,
+      ),
+    ),
     content: SizedBox(
       width: 420,
       child: Form(
