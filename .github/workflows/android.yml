@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -34,3 +34,16 @@ jobs:
           name: AddictionTracker-android-test
           path: frontend/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+      - name: Publish versioned GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(sed -n 's/^version: //p' frontend/pubspec.yaml | cut -d+ -f1)
+          TAG="v$VERSION"
+          APK="frontend/build/app/outputs/flutter-apk/app-release.apk"
+          cp "$APK" "AddictionTracker-$TAG.apk"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" "AddictionTracker-$TAG.apk" --target "$GITHUB_SHA" --title "Addiction Tracker $TAG" --notes "Android test APK."
+          else
+            echo "Release $TAG already exists; bump the app version for a new release."
+          fi
