@@ -128,12 +128,25 @@ class HabitStore {
         dailyCostCents < 0) {
       throw ArgumentError('Invalid habit details');
     }
-    await _db.insert('habits', {
-      'name': name.trim(),
-      'category': category,
-      'started_at': startedAt.millisecondsSinceEpoch,
-      'daily_cost_cents': dailyCostCents,
-      'motivation': motivation.trim(),
+    await _db.transaction((txn) async {
+      if (category != 'Custom') {
+        final existing = await txn.query(
+          'habits',
+          where: 'category = ?',
+          whereArgs: [category],
+          limit: 1,
+        );
+        if (existing.isNotEmpty) {
+          throw StateError('This category is already being tracked');
+        }
+      }
+      await txn.insert('habits', {
+        'name': name.trim(),
+        'category': category,
+        'started_at': startedAt.millisecondsSinceEpoch,
+        'daily_cost_cents': dailyCostCents,
+        'motivation': motivation.trim(),
+      });
     });
   }
 

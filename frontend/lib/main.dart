@@ -175,10 +175,21 @@ class _TrackerHomeState extends State<TrackerHome> {
 
   Future<void> addHabit({String? category}) async {
     if (!canAdd) return;
+    final tracked = habits
+        .where((habit) => habit.category != 'Custom')
+        .map((habit) => habit.category)
+        .toSet();
+    final available = categories.where((item) => !tracked.contains(item));
+    final requested = category ?? selectedCategory ?? 'Alcohol';
+    final initialCategory = available.contains(requested)
+        ? requested
+        : available.first;
     final result = await showDialog<HabitDraft>(
       context: context,
-      builder: (_) =>
-          HabitForm(initialCategory: category ?? selectedCategory ?? 'Alcohol'),
+      builder: (_) => HabitForm(
+        initialCategory: initialCategory,
+        trackedCategories: tracked,
+      ),
     );
     if (result == null || !mounted) return;
     if (selectedCategory != null) {
@@ -443,19 +454,15 @@ class _TrackerHomeState extends State<TrackerHome> {
   );
 
   Widget _categorySidebarItem(String category, {required bool wide}) {
-    final count = habits.where((habit) => habit.category == category).length;
+    final isTracked = habits.any((habit) => habit.category == category);
     return _sidebarItem(
       label: categoryLabel(category),
       icon: categoryIcon(category),
       selected: selectedCategory == category && page == 0,
-      trailing: count > 0
-          ? Text(
-              '$count',
-              style: const TextStyle(
-                fontSize: 12,
-                color: green,
-                fontWeight: FontWeight.w600,
-              ),
+      trailing: isTracked
+          ? const Tooltip(
+              message: 'Tracking active',
+              child: Icon(Icons.check_circle, size: 18, color: green),
             )
           : const Icon(Icons.add, size: 16, color: Color(0xff87988e)),
       onTap: canAdd ? () => selectCategory(category, closeDrawer: !wide) : null,
@@ -831,50 +838,507 @@ class _TrackerHomeState extends State<TrackerHome> {
     );
   }
 
-  List<Widget> _statistics() => [
-    if (habits.isEmpty) _empty(),
-    for (final habit in habits)
-      Card(
-        color: Colors.white,
-        elevation: 0,
-        margin: const EdgeInsets.only(bottom: 14),
-        child: Padding(
-          padding: const EdgeInsets.all(20),
+  List<Widget> _statistics() {
+    if (habits.isEmpty) return [_empty()];
+    final longest = habits.fold<Duration>(
+      Duration.zero,
+      (best, habit) => habit.longest(now) > best ? habit.longest(now) : best,
+    );
+    final achieved = habits.fold<int>(
+      0,
+      (total, habit) =>
+          total +
+          milestones.where((day) => habit.longest(now).inDays >= day).length,
+    );
+    final restarts = habits.fold<int>(
+      0,
+      (total, habit) => total + habit.pastStreaks.length,
+    );
+    return [
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final columns = constraints.maxWidth >= 630 ? 3 : 2;
+          final width = (constraints.maxWidth - 12 * (columns - 1)) / columns;
+          return Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              SizedBox(
+                width: width,
+                child: _statisticsMetric(
+                  'Longest streak',
+                  formatStreakDuration(longest),
+                  Icons.local_fire_department_outlined,
+                  const Color(0xffb76b17),
+                ),
+              ),
+              SizedBox(
+                width: width,
+                child: _statisticsMetric(
+                  'Milestones earned',
+                  '$achieved',
+                  Icons.emoji_events_outlined,
+                  green,
+                ),
+              ),
+              SizedBox(
+                width: columns == 2 ? constraints.maxWidth : width,
+                child: _statisticsMetric(
+                  'Recorded restarts',
+                  '$restarts',
+                  Icons.history,
+                  const Color(0xff8653b7),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+      const SizedBox(height: 20),
+      _streakComparison(longest),
+      const SizedBox(height: 28),
+      const Text(
+        'Habit breakdown',
+        style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700, color: ink),
+      ),
+      const SizedBox(height: 14),
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth >= 720
+              ? (constraints.maxWidth - 16) / 2
+              : constraints.maxWidth;
+          return Wrap(
+            spacing: 16,
+            runSpacing: 16,
+            children: [
+              for (final habit in habits)
+                SizedBox(
+                  width: width,
+                  key: ValueKey(habit.id),
+                  child: _statisticsCard(habit),
+                ),
+            ],
+          );
+        },
+      ),
+    ];
+  }
+
+  Widget _statisticsMetric(
+    String label,
+    String value,
+    IconData icon,
+    Color accent,
+  ) => Container(
+    padding: const EdgeInsets.all(18),
+    decoration: BoxDecoration(
+      color: Color.alphaBlend(accent.withValues(alpha: 0.045), Colors.white),
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: accent.withValues(alpha: 0.18)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        CircleAvatar(
+          backgroundColor: accent.withValues(alpha: 0.13),
+          foregroundColor: accent,
+          child: Icon(icon, size: 22),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 28,
+            fontWeight: FontWeight.w800,
+            color: ink,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          label,
+          style: const TextStyle(
+            color: Color(0xff687970),
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _streakComparison(Duration longest) => Card(
+    color: Colors.white,
+    elevation: 0,
+    margin: EdgeInsets.zero,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(18),
+      side: const BorderSide(color: Color(0xffe5ebe4)),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.all(22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Streak comparison',
+            style: TextStyle(
+              fontSize: 21,
+              fontWeight: FontWeight.w700,
+              color: ink,
+            ),
+          ),
+          const SizedBox(height: 5),
+          const Text(
+            'Current progress compared with your personal best.',
+            style: TextStyle(color: Color(0xff687970)),
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 18,
+            runSpacing: 8,
+            children: [
+              _chartLegend('Current streak', green),
+              _chartLegend('Personal best', green.withValues(alpha: 0.22)),
+            ],
+          ),
+          const SizedBox(height: 22),
+          for (final habit in habits) ...[
+            _comparisonRow(habit, longest),
+            const SizedBox(height: 17),
+          ],
+        ],
+      ),
+    ),
+  );
+
+  Widget _chartLegend(String label, Color color) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        width: 11,
+        height: 11,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(3),
+        ),
+      ),
+      const SizedBox(width: 6),
+      Text(
+        label,
+        style: const TextStyle(fontSize: 12, color: Color(0xff687970)),
+      ),
+    ],
+  );
+
+  Widget _comparisonRow(Habit habit, Duration maximum) {
+    final accent = categoryAccent(habit.category);
+    final current = habit.elapsed(now);
+    final best = habit.longest(now);
+    final maxMilliseconds = maximum.inMilliseconds;
+    double ratio(Duration value) => maxMilliseconds == 0
+        ? 0
+        : (value.inMilliseconds / maxMilliseconds).clamp(0, 1).toDouble();
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        CircleAvatar(
+          radius: 19,
+          backgroundColor: accent.withValues(alpha: 0.12),
+          foregroundColor: accent,
+          child: Icon(categoryIcon(habit.category), size: 19),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _habitHeading(habit),
-              const SizedBox(height: 12),
               Text(
-                'Personal best: ${habit.longest(now).inDays} days  •  Restarts: ${habit.pastStreaks.length}',
+                habitTitle(habit),
+                style: const TextStyle(fontWeight: FontWeight.w700, color: ink),
               ),
-              const SizedBox(height: 8),
-              Text(
-                'Estimated savings: €${habit.saved(now).toStringAsFixed(2)}',
-              ),
-              if (habit.pastStreaks.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                const Text(
-                  'Streak history',
-                  style: TextStyle(fontWeight: FontWeight.w700),
+              if (habitAdditionalText(habit).isNotEmpty)
+                Text(
+                  habitAdditionalText(habit),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xff687970),
+                  ),
                 ),
-                for (final streak in habit.pastStreaks)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.history, color: green),
-                    title: Text(
-                      '${streak.duration.inDays} days, ${streak.duration.inHours % 24} hours',
+              const SizedBox(height: 7),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(7),
+                child: Stack(
+                  children: [
+                    Container(
+                      height: 10,
+                      width: double.infinity,
+                      color: const Color(0xffedf1ed),
                     ),
-                    subtitle: Text(
-                      '${formatDate(streak.start)} – ${formatDate(streak.end)}',
+                    FractionallySizedBox(
+                      widthFactor: ratio(best),
+                      child: Container(
+                        height: 10,
+                        color: accent.withValues(alpha: 0.22),
+                      ),
+                    ),
+                    FractionallySizedBox(
+                      widthFactor: ratio(current),
+                      child: Container(height: 10, color: accent),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 12,
+                runSpacing: 3,
+                children: [
+                  Text(
+                    'Current ${formatStreakDuration(current)}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Color.lerp(accent, ink, 0.2),
                     ),
                   ),
-              ],
+                  Text(
+                    'Best ${formatStreakDuration(best)}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xff687970),
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
+      ],
+    );
+  }
+
+  Widget _statisticsCard(Habit habit) {
+    final accent = categoryAccent(habit.category);
+    return Card(
+      color: Colors.white,
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: accent.withValues(alpha: 0.20)),
       ),
-  ];
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 23,
+                  backgroundColor: accent.withValues(alpha: 0.13),
+                  foregroundColor: accent,
+                  child: Icon(categoryIcon(habit.category), size: 24),
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: _habitHeading(habit, fontSize: 20)),
+              ],
+            ),
+            const SizedBox(height: 18),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: _habitMetric(
+                      'Current',
+                      formatStreakDuration(habit.elapsed(now)),
+                      accent,
+                    ),
+                  ),
+                  Expanded(
+                    child: _habitMetric(
+                      'Personal best',
+                      formatStreakDuration(habit.longest(now)),
+                      accent,
+                    ),
+                  ),
+                  Expanded(
+                    child: _habitMetric(
+                      'Restarts',
+                      '${habit.pastStreaks.length}',
+                      accent,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            const Text(
+              'Recent streaks',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: ink,
+              ),
+            ),
+            const SizedBox(height: 12),
+            _streakHistoryChart(habit, accent),
+            if (habit.dailyCostCents > 0) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Icon(Icons.savings_outlined, size: 18, color: accent),
+                  const SizedBox(width: 7),
+                  Flexible(
+                    child: Text(
+                      '€${habit.saved(now).toStringAsFixed(2)} estimated saved',
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 8),
+            const Divider(height: 1, color: Color(0xffe5ebe4)),
+            if (habit.pastStreaks.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(top: 14),
+                child: Text(
+                  'First streak in progress',
+                  style: TextStyle(color: Color(0xff687970), fontSize: 13),
+                ),
+              )
+            else
+              ExpansionTile(
+                key: PageStorageKey('streak-history-${habit.id}'),
+                tilePadding: EdgeInsets.zero,
+                initiallyExpanded: habit.pastStreaks.length <= 2,
+                title: const Text(
+                  'Streak history',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                ),
+                subtitle: Text(
+                  '${habit.pastStreaks.length} completed streak${habit.pastStreaks.length == 1 ? '' : 's'}',
+                  style: const TextStyle(fontSize: 12),
+                ),
+                children: [
+                  for (final streak in habit.pastStreaks)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      leading: Icon(Icons.history, size: 20, color: accent),
+                      title: Text(
+                        formatStreakDuration(streak.duration),
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text(
+                        formatStreakRange(streak),
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _habitMetric(String label, String value, Color accent) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
+            color: Color.lerp(accent, ink, 0.2),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 11, color: Color(0xff687970)),
+        ),
+      ],
+    ),
+  );
+
+  Widget _streakHistoryChart(Habit habit, Color accent) {
+    final points = [
+      for (final streak in habit.pastStreaks.take(4).toList().reversed)
+        (
+          streak.duration,
+          formatDate(streak.end).substring(0, 5),
+          formatStreakRange(streak),
+        ),
+      (habit.elapsed(now), 'Now', 'Current streak'),
+    ];
+    final maximum = points.fold<int>(
+      0,
+      (longest, point) =>
+          point.$1.inMilliseconds > longest ? point.$1.inMilliseconds : longest,
+    );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        for (final (index, point) in points.indexed)
+          Expanded(
+            child: Tooltip(
+              message: '${point.$3}: ${formatStreakDuration(point.$1)}',
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                child: Column(
+                  children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        formatStreakDuration(point.$1),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: ink,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Container(
+                      height: maximum == 0
+                          ? 3
+                          : 3 + 72 * point.$1.inMilliseconds / maximum,
+                      width: 42,
+                      decoration: BoxDecoration(
+                        color: index == points.length - 1
+                            ? accent
+                            : accent.withValues(alpha: 0.24),
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(6),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    Text(
+                      point.$2,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Color(0xff687970),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 
   List<Widget> _milestones() => [
     if (habits.isEmpty) _empty(),
@@ -933,6 +1397,33 @@ String formatDate(DateTime date) {
   return '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year}';
 }
 
+String formatStreakDuration(Duration duration) {
+  if (duration.inDays > 0) {
+    return '${duration.inDays}d ${duration.inHours % 24}h';
+  }
+  if (duration.inHours > 0) {
+    return '${duration.inHours}h ${duration.inMinutes % 60}m';
+  }
+  if (duration.inMinutes > 0) {
+    return '${duration.inMinutes}m ${duration.inSeconds % 60}s';
+  }
+  return '${duration.inSeconds}s';
+}
+
+String formatStreakRange(Streak streak) {
+  String clock(DateTime value) {
+    final local = value.toLocal();
+    return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+  }
+
+  final startDate = formatDate(streak.start);
+  final endDate = formatDate(streak.end);
+  final end = startDate == endDate
+      ? clock(streak.end)
+      : '$endDate · ${clock(streak.end)}';
+  return '$startDate · ${clock(streak.start)} – $end';
+}
+
 class HabitDraft {
   const HabitDraft(
     this.name,
@@ -949,8 +1440,13 @@ class HabitDraft {
 }
 
 class HabitForm extends StatefulWidget {
-  const HabitForm({super.key, this.initialCategory = 'Alcohol'});
+  const HabitForm({
+    super.key,
+    this.initialCategory = 'Alcohol',
+    this.trackedCategories = const {},
+  });
   final String initialCategory;
+  final Set<String> trackedCategories;
   @override
   State<HabitForm> createState() => _HabitFormState();
 }
@@ -1035,12 +1531,19 @@ class _HabitFormState extends State<HabitForm> {
             children: [
               DropdownButtonFormField<String>(
                 initialValue: category,
+                isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Category'),
                 items: [
                   for (final item in categories)
                     DropdownMenuItem(
                       value: item,
-                      child: Text(categoryLabel(item)),
+                      enabled: !widget.trackedCategories.contains(item),
+                      child: Text(
+                        widget.trackedCategories.contains(item)
+                            ? '${categoryLabel(item)} (tracked)'
+                            : categoryLabel(item),
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                 ],
                 onChanged: (value) => setState(() => category = value!),

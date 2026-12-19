@@ -4,12 +4,62 @@ import 'package:addiction_tracker/main.dart'
         HabitForm,
         categoryAccent,
         categoryIcon,
+        formatStreakDuration,
         habitAdditionalText,
         habitTitle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  test(
+    'Streak statistics display meaningful durations from the first second',
+    () {
+      expect(formatStreakDuration(const Duration(seconds: 45)), '45s');
+      expect(
+        formatStreakDuration(const Duration(minutes: 24, seconds: 45)),
+        '24m 45s',
+      );
+      expect(
+        formatStreakDuration(const Duration(hours: 8, minutes: 12)),
+        '8h 12m',
+      );
+      expect(formatStreakDuration(const Duration(days: 3, hours: 2)), '3d 2h');
+    },
+  );
+
+  testWidgets('Already tracked categories cannot be added again', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: HabitForm(
+            initialCategory: 'Smoking',
+            trackedCategories: {'Alcohol'},
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    expect(find.text('Alcohol (tracked)'), findsWidgets);
+    final items = tester.widgetList<DropdownMenuItem<String>>(
+      find.byType(DropdownMenuItem<String>),
+    );
+    expect(
+      items
+          .where((item) => item.value == 'Alcohol')
+          .every((item) => !item.enabled),
+      isTrue,
+    );
+    expect(
+      items
+          .where((item) => item.value == 'Custom')
+          .every((item) => item.enabled),
+      isTrue,
+    );
+  });
+
   testWidgets('Adding a habit updates its header when the category changes', (
     tester,
   ) async {

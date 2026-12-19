@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import ForeignKey, String, create_engine, event, select, update
+from sqlalchemy import ForeignKey, String, create_engine, event, func, select, text, update
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
 
 DATABASE_URL = os.getenv("ADDICTION_TRACKER_DATABASE_URL", "sqlite:///./addiction_tracker.sqlite3")
@@ -120,6 +120,20 @@ def habits(session: DB, owner: Owner):
 def create_habit(body: HabitInput, session: DB, owner: Owner):
     if body.started_at > now():
         raise HTTPException(422, "Start date cannot be in the future")
+    category = body.category.strip().lower()
+    if category in {
+        "alcohol", "smoking", "vaping", "gambling", "sugar", "caffeine",
+        "social media", "gaming", "fast food", "pornography", "compulsive shopping",
+    }:
+        # Serialize the check and insertion across simultaneous SQLite writers.
+        session.execute(text("BEGIN IMMEDIATE"))
+        existing = session.scalar(
+            select(Habit.id)
+            .where(Habit.owner == owner, func.lower(func.trim(Habit.category)) == category)
+            .limit(1)
+        )
+        if existing is not None:
+            raise HTTPException(409, "This category is already being tracked")
     habit = Habit(id=str(uuid4()), owner=owner, **body.model_dump())
     session.add(habit)
     session.commit()
