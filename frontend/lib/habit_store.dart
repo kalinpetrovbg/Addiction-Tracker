@@ -90,7 +90,10 @@ class HabitStore {
 
   Future<List<Habit>> list() async {
     return _db.transaction((txn) async {
-      final habits = await txn.query('habits', orderBy: 'id');
+      final habits = await txn.query(
+        'habits',
+        orderBy: 'started_at ASC, id ASC',
+      );
       final streaks = await txn.query('streaks', orderBy: 'ended_at DESC');
       final history = <int, List<Streak>>{};
       for (final row in streaks) {
