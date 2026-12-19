@@ -38,7 +38,11 @@ Invoke-WebRequest -Uri 'https://github.com/simolus3/sqlite3.dart/releases/downlo
 For a release build with an offline application shell, run `python tool/build_web.py`. The output is in `frontend/build/web/`.
 Serve that directory over HTTP on localhost or HTTPS on a deployed web server.
 
+For GitHub Pages, the Pages workflow passes the repository's URL path as `--base-href` and deploys the static web build automatically on pushes to `main`.
+
 For Android, install the Android SDK, start an emulator or connect a device, then run `flutter run` from the frontend directory. iOS builds require macOS and Xcode.
+
+Build an installable Android test APK with `flutter build apk --release` in the frontend directory. The Android workflow also uploads the APK as a CI artifact. The current Android project uses the debug signing configuration for test distribution.
 
 ## Run the backend
 

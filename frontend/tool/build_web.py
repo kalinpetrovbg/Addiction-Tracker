@@ -1,5 +1,6 @@
 """Build a self-contained Flutter web release with an offline application shell."""
 
+import argparse
 import hashlib
 import json
 import os
@@ -12,12 +13,15 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build" / "web"
 
 
-def build():
+def build(base_href="/"):
     flutter = os.environ.get("FLUTTER") or shutil.which("flutter")
     if flutter is None:
         raise SystemExit("Install Flutter and add its bin directory to PATH or set FLUTTER.")
     subprocess.run(
-        [flutter, "build", "web", "--no-web-resources-cdn", "--no-wasm-dry-run"],
+        [
+            flutter, "build", "web", "--no-web-resources-cdn", "--no-wasm-dry-run",
+            "--base-href", base_href,
+        ],
         cwd=ROOT,
         check=True,
     )
@@ -39,6 +43,7 @@ def build():
         file for file in BUILD.rglob("*")
         if file.is_file() and file.name != "offline-worker.js"
         and file.suffix not in {".map", ".deps"}
+        and not any(part.startswith(".") for part in file.relative_to(BUILD).parts)
     )
     digest = hashlib.sha256()
     urls = []
@@ -78,4 +83,7 @@ self.addEventListener("fetch", event => {
 
 
 if __name__ == "__main__":
-    build()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--base-href", default="/", help="URL path, including leading and trailing slashes")
+    args = parser.parse_args()
+    build(args.base_href)
