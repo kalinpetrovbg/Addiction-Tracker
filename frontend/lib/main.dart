@@ -29,6 +29,15 @@ String categoryLabel(String category) => switch (category) {
   _ => category,
 };
 
+String habitTitle(Habit habit) =>
+    habit.category == 'Custom' ? habit.name : categoryLabel(habit.category);
+
+String habitAdditionalText(Habit habit) {
+  if (habit.category == 'Custom') return '';
+  final text = habit.name.trim();
+  return text.toLowerCase() == habitTitle(habit).toLowerCase() ? '' : text;
+}
+
 IconData categoryIcon(String category) => switch (category) {
   'Alcohol' => Icons.local_bar_outlined,
   'Smoking' || 'Vaping' => Icons.smoke_free_outlined,
@@ -222,10 +231,14 @@ class _TrackerHomeState extends State<TrackerHome> {
   }
 
   Future<void> deleteHabit(Habit habit) async {
+    final title = habitTitle(habit);
+    final additionalText = habitAdditionalText(habit);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Delete ${habit.name}?'),
+        title: Text(
+          'Delete $title${additionalText.isEmpty ? '' : ' — $additionalText'}?',
+        ),
         content: const Text(
           'This removes this habit and its recorded streaks from this device.',
         ),
@@ -665,16 +678,7 @@ class _TrackerHomeState extends State<TrackerHome> {
                   child: Icon(categoryIcon(habit.category)),
                 ),
                 const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    habit.name,
-                    style: const TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w700,
-                      color: ink,
-                    ),
-                  ),
-                ),
+                Expanded(child: _habitHeading(habit, fontSize: 19)),
                 PopupMenuButton<String>(
                   enabled: !busy,
                   onSelected: (value) =>
@@ -779,14 +783,7 @@ class _TrackerHomeState extends State<TrackerHome> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                habit.name,
-                style: const TextStyle(
-                  fontSize: 21,
-                  fontWeight: FontWeight.w700,
-                  color: ink,
-                ),
-              ),
+              _habitHeading(habit),
               const SizedBox(height: 12),
               Text(
                 'Personal best: ${habit.longest(now).inDays} days  •  Restarts: ${habit.pastStreaks.length}',
@@ -822,14 +819,7 @@ class _TrackerHomeState extends State<TrackerHome> {
   List<Widget> _milestones() => [
     if (habits.isEmpty) _empty(),
     for (final habit in habits) ...[
-      Text(
-        habit.name,
-        style: const TextStyle(
-          fontSize: 21,
-          fontWeight: FontWeight.w700,
-          color: ink,
-        ),
-      ),
+      _habitHeading(habit),
       const SizedBox(height: 12),
       Wrap(
         spacing: 10,
@@ -854,6 +844,28 @@ class _TrackerHomeState extends State<TrackerHome> {
       const SizedBox(height: 22),
     ],
   ];
+
+  Widget _habitHeading(Habit habit, {double fontSize = 21}) {
+    final additionalText = habitAdditionalText(habit);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          habitTitle(habit),
+          style: TextStyle(
+            fontSize: fontSize,
+            fontWeight: FontWeight.w700,
+            color: ink,
+          ),
+        ),
+        if (additionalText.isNotEmpty)
+          Text(
+            additionalText,
+            style: const TextStyle(fontSize: 14, color: Color(0xff687970)),
+          ),
+      ],
+    );
+  }
 }
 
 String formatDate(DateTime date) {
@@ -951,8 +963,9 @@ class _HabitFormState extends State<HabitForm> {
                 controller: name,
                 maxLength: 80,
                 decoration: InputDecoration(
-                  labelText: 'Habit name',
-                  hintText: categoryLabel(category),
+                  labelText: category == 'Custom'
+                      ? 'Habit Name'
+                      : 'Additional Text (optional)',
                 ),
                 validator: (value) =>
                     category == 'Custom' && value!.trim().isEmpty
