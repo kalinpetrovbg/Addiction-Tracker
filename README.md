@@ -5,6 +5,7 @@ An offline-first tracker for habits and compulsive behaviours, built for mobile 
 ## First release
 
 - Add a predefined or custom habit with the date of the last occurrence, estimated daily expense in EUR, and personal motivation.
+- Browse addiction categories from the desktop sidebar or the mobile navigation drawer, and filter trackers by category.
 - See a live counter, cumulative estimated savings, personal best, and milestone progress.
 - Restart a counter while preserving completed streaks.
 - View statistics and milestone achievements.

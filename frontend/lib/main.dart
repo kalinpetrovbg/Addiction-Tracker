@@ -17,8 +17,17 @@ const categories = [
   'Social media',
   'Gaming',
   'Fast food',
+  'Pornography',
+  'Compulsive Shopping',
   'Custom',
 ];
+
+String categoryLabel(String category) => switch (category) {
+  'Social media' => 'Social Media',
+  'Fast food' => 'Fast Food',
+  'Custom' => 'Custom Habit',
+  _ => category,
+};
 
 IconData categoryIcon(String category) => switch (category) {
   'Alcohol' => Icons.local_bar_outlined,
@@ -29,6 +38,9 @@ IconData categoryIcon(String category) => switch (category) {
   'Social media' => Icons.phone_iphone_outlined,
   'Gaming' => Icons.sports_esports_outlined,
   'Fast food' => Icons.fastfood_outlined,
+  'Pornography' => Icons.visibility_off_outlined,
+  'Compulsive Shopping' => Icons.shopping_bag_outlined,
+  'Custom' => Icons.add,
   _ => Icons.self_improvement_outlined,
 };
 
@@ -78,6 +90,9 @@ class _TrackerHomeState extends State<TrackerHome> {
   bool loading = true;
   bool busy = false;
   int page = 0;
+  String? selectedCategory;
+
+  bool get canAdd => !loading && !busy && error == null;
 
   @override
   void initState() {
@@ -133,12 +148,17 @@ class _TrackerHomeState extends State<TrackerHome> {
     }
   }
 
-  Future<void> addHabit() async {
+  Future<void> addHabit({String? category}) async {
+    if (!canAdd) return;
     final result = await showDialog<HabitDraft>(
       context: context,
-      builder: (_) => const HabitForm(),
+      builder: (_) =>
+          HabitForm(initialCategory: category ?? selectedCategory ?? 'Alcohol'),
     );
     if (result == null || !mounted) return;
+    if (selectedCategory != null) {
+      setState(() => selectedCategory = result.category);
+    }
     await mutate(
       () => store!.add(
         name: result.name,
@@ -149,6 +169,28 @@ class _TrackerHomeState extends State<TrackerHome> {
       ),
       'Your new journey has started.',
     );
+  }
+
+  void selectPage(int index, {bool closeDrawer = false}) {
+    if (closeDrawer) Navigator.of(context).pop();
+    setState(() {
+      page = index;
+      selectedCategory = null;
+    });
+  }
+
+  Future<void> selectCategory(
+    String category, {
+    bool closeDrawer = false,
+  }) async {
+    if (closeDrawer) Navigator.of(context).pop();
+    setState(() {
+      page = 0;
+      selectedCategory = category;
+    });
+    if (!habits.any((habit) => habit.category == category)) {
+      await addHabit(category: category);
+    }
   }
 
   Future<void> resetHabit(Habit habit) async {
@@ -208,6 +250,9 @@ class _TrackerHomeState extends State<TrackerHome> {
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 840;
     return Scaffold(
+      drawer: wide
+          ? null
+          : Drawer(child: SafeArea(child: _sidebar(wide: false))),
       appBar: wide
           ? null
           : AppBar(
@@ -218,7 +263,7 @@ class _TrackerHomeState extends State<TrackerHome> {
               backgroundColor: background,
               actions: [
                 IconButton(
-                  onPressed: loading || busy || error != null ? null : addHabit,
+                  onPressed: canAdd ? addHabit : null,
                   icon: const Icon(Icons.add_circle_outline),
                   tooltip: 'Add habit',
                 ),
@@ -228,7 +273,7 @@ class _TrackerHomeState extends State<TrackerHome> {
           ? null
           : NavigationBar(
               selectedIndex: page,
-              onDestinationSelected: (index) => setState(() => page = index),
+              onDestinationSelected: selectPage,
               destinations: const [
                 NavigationDestination(
                   icon: Icon(Icons.space_dashboard_outlined),
@@ -246,82 +291,7 @@ class _TrackerHomeState extends State<TrackerHome> {
             ),
       body: Row(
         children: [
-          if (wide)
-            SizedBox(
-              width: 238,
-              child: DecoratedBox(
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  border: Border(right: BorderSide(color: Color(0xffe6ebe3))),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(22, 38, 12, 32),
-                      child: Row(
-                        children: [
-                          CircleAvatar(
-                            backgroundColor: ink,
-                            child: Icon(
-                              Icons.spa_outlined,
-                              color: Colors.white,
-                            ),
-                          ),
-                          SizedBox(width: 11),
-                          Flexible(
-                            child: Text(
-                              'AddictionTracker',
-                              style: TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.bold,
-                                color: ink,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    for (final (index, label, icon) in [
-                      (0, 'My journey', Icons.space_dashboard_outlined),
-                      (1, 'Statistics', Icons.insights_outlined),
-                      (2, 'Milestones', Icons.emoji_events_outlined),
-                    ])
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 3,
-                        ),
-                        child: ListTile(
-                          leading: Icon(icon),
-                          title: Text(label),
-                          selected: page == index,
-                          selectedTileColor: const Color(0xffe7f1e9),
-                          selectedColor: ink,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          onTap: () => setState(() => page = index),
-                        ),
-                      ),
-                    const Spacer(),
-                    const Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Row(
-                        children: [
-                          Icon(Icons.lock_outline, size: 18, color: green),
-                          SizedBox(width: 8),
-                          Text(
-                            'Stored on this device',
-                            style: TextStyle(fontSize: 12, color: green),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          if (wide) SizedBox(width: 254, child: _sidebar(wide: true)),
           Expanded(
             child: loading
                 ? const Center(child: CircularProgressIndicator())
@@ -364,6 +334,128 @@ class _TrackerHomeState extends State<TrackerHome> {
     );
   }
 
+  Widget _sidebar({required bool wide}) => DecoratedBox(
+    decoration: const BoxDecoration(
+      color: Colors.white,
+      border: Border(right: BorderSide(color: Color(0xffe6ebe3))),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Padding(
+          padding: EdgeInsets.fromLTRB(20, 24, 12, 16),
+          child: Row(
+            children: [
+              CircleAvatar(
+                backgroundColor: ink,
+                child: Icon(Icons.spa_outlined, color: Colors.white),
+              ),
+              SizedBox(width: 11),
+              Flexible(
+                child: Text(
+                  'AddictionTracker',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                    color: ink,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            children: [
+              for (final (index, label, icon) in [
+                (0, 'My journey', Icons.space_dashboard_outlined),
+                (1, 'Statistics', Icons.insights_outlined),
+                (2, 'Milestones', Icons.emoji_events_outlined),
+              ])
+                _sidebarItem(
+                  label: label,
+                  icon: icon,
+                  selected: page == index && selectedCategory == null,
+                  onTap: () => selectPage(index, closeDrawer: !wide),
+                ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(12, 12, 12, 5),
+                child: Text(
+                  'ADDICTIONS',
+                  style: TextStyle(
+                    color: Color(0xff687970),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.1,
+                  ),
+                ),
+              ),
+              for (final category in categories)
+                _categorySidebarItem(category, wide: wide),
+            ],
+          ),
+        ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(22, 12, 12, 18),
+          child: Row(
+            children: [
+              Icon(Icons.lock_outline, size: 18, color: green),
+              SizedBox(width: 8),
+              Text(
+                'Stored on this device',
+                style: TextStyle(fontSize: 12, color: green),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _categorySidebarItem(String category, {required bool wide}) {
+    final count = habits.where((habit) => habit.category == category).length;
+    return _sidebarItem(
+      label: categoryLabel(category),
+      icon: categoryIcon(category),
+      selected: selectedCategory == category && page == 0,
+      trailing: count > 0
+          ? Text(
+              '$count',
+              style: const TextStyle(
+                fontSize: 12,
+                color: green,
+                fontWeight: FontWeight.w600,
+              ),
+            )
+          : const Icon(Icons.add, size: 16, color: Color(0xff87988e)),
+      onTap: canAdd ? () => selectCategory(category, closeDrawer: !wide) : null,
+    );
+  }
+
+  Widget _sidebarItem({
+    required String label,
+    required IconData icon,
+    required bool selected,
+    required VoidCallback? onTap,
+    Widget? trailing,
+  }) => ListTile(
+    leading: Icon(icon, size: 20),
+    title: Text(label, style: const TextStyle(fontSize: 14)),
+    trailing: trailing,
+    selected: selected,
+    selectedTileColor: const Color(0xffe7f1e9),
+    selectedColor: ink,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+    minLeadingWidth: 18,
+    horizontalTitleGap: 10,
+    minTileHeight: 34,
+    dense: true,
+    visualDensity: VisualDensity.compact,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+    onTap: onTap,
+  );
+
   Widget _header(bool wide) => Row(
     children: [
       Expanded(
@@ -371,7 +463,9 @@ class _TrackerHomeState extends State<TrackerHome> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              ['My journey', 'Statistics', 'Milestones'][page],
+              selectedCategory == null
+                  ? ['My journey', 'Statistics', 'Milestones'][page]
+                  : categoryLabel(selectedCategory!),
               style: const TextStyle(
                 fontSize: 34,
                 height: 1.15,
@@ -393,7 +487,7 @@ class _TrackerHomeState extends State<TrackerHome> {
       ),
       if (wide)
         FilledButton.icon(
-          onPressed: busy ? null : addHabit,
+          onPressed: canAdd ? addHabit : null,
           icon: const Icon(Icons.add),
           label: const Text('New habit'),
         ),
@@ -401,11 +495,14 @@ class _TrackerHomeState extends State<TrackerHome> {
   );
 
   List<Widget> _journey() {
-    final total = habits.fold<double>(
+    final visibleHabits = selectedCategory == null
+        ? habits
+        : habits.where((habit) => habit.category == selectedCategory).toList();
+    final total = visibleHabits.fold<double>(
       0,
       (sum, habit) => sum + habit.saved(now),
     );
-    final records = habits.fold<int>(
+    final records = visibleHabits.fold<int>(
       0,
       (maxDays, habit) => habit.longest(now).inDays > maxDays
           ? habit.longest(now).inDays
@@ -429,7 +526,7 @@ class _TrackerHomeState extends State<TrackerHome> {
               children: [
                 _heroMetric(
                   'ACTIVE HABITS',
-                  '${habits.length}',
+                  '${visibleHabits.length}',
                   Icons.eco_outlined,
                   width,
                 ),
@@ -456,8 +553,8 @@ class _TrackerHomeState extends State<TrackerHome> {
         style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700, color: ink),
       ),
       const SizedBox(height: 14),
-      if (habits.isEmpty) _empty(),
-      if (habits.isNotEmpty)
+      if (visibleHabits.isEmpty) _empty(),
+      if (visibleHabits.isNotEmpty)
         LayoutBuilder(
           builder: (context, constraints) {
             final twoColumns = constraints.maxWidth >= 630;
@@ -468,7 +565,7 @@ class _TrackerHomeState extends State<TrackerHome> {
               spacing: 16,
               runSpacing: 16,
               children: [
-                for (final habit in habits)
+                for (final habit in visibleHabits)
                   SizedBox(width: width, child: _habitCard(habit)),
               ],
             );
@@ -780,7 +877,8 @@ class HabitDraft {
 }
 
 class HabitForm extends StatefulWidget {
-  const HabitForm({super.key});
+  const HabitForm({super.key, this.initialCategory = 'Alcohol'});
+  final String initialCategory;
   @override
   State<HabitForm> createState() => _HabitFormState();
 }
@@ -790,7 +888,7 @@ class _HabitFormState extends State<HabitForm> {
   final name = TextEditingController();
   final cost = TextEditingController();
   final motivation = TextEditingController();
-  String category = 'Alcohol';
+  late String category = widget.initialCategory;
   DateTime start = DateTime.now();
 
   @override
@@ -841,7 +939,10 @@ class _HabitFormState extends State<HabitForm> {
                 decoration: const InputDecoration(labelText: 'Category'),
                 items: [
                   for (final item in categories)
-                    DropdownMenuItem(value: item, child: Text(item)),
+                    DropdownMenuItem(
+                      value: item,
+                      child: Text(categoryLabel(item)),
+                    ),
                 ],
                 onChanged: (value) => setState(() => category = value!),
               ),
@@ -851,7 +952,7 @@ class _HabitFormState extends State<HabitForm> {
                 maxLength: 80,
                 decoration: InputDecoration(
                   labelText: 'Habit name',
-                  hintText: category,
+                  hintText: categoryLabel(category),
                 ),
                 validator: (value) =>
                     category == 'Custom' && value!.trim().isEmpty
@@ -923,7 +1024,9 @@ class _HabitFormState extends State<HabitForm> {
           Navigator.pop(
             context,
             HabitDraft(
-              name.text.trim().isEmpty ? category : name.text.trim(),
+              name.text.trim().isEmpty
+                  ? categoryLabel(category)
+                  : name.text.trim(),
               category,
               start,
               (amount * 100).round(),
